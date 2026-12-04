@@ -50,6 +50,15 @@ _ERROR_HINTS: dict[str, str] = {
     "100016": "AppID 或 AppSecret 不正确",
 }
 
+# 含以下任一特征即按 markdown 消息（msg_type=2）发送
+_MD_HINTS = ("**", "###", "# ", "> ", "\n- ")
+
+
+
+def _looks_like_markdown(text: str) -> bool:
+    """内容含 Markdown 特征时返回 True。"""
+    return any(hint in text for hint in _MD_HINTS)
+
 
 class QQBotApiError(HomeAssistantError):
     """调用 QQ Bot API 失败。"""
@@ -193,6 +202,7 @@ class QQBotClient:
         is_group: bool = False,
         msg_id: str | None = None,
         msg_seq: int = 1,
+        is_md: bool | None = None,   # None 表示按内容自动判断
     ) -> None:
         """发送消息；token 被判无效时丢弃缓存重试一次。"""
         target = str(target or "").strip()
@@ -206,11 +216,24 @@ class QQBotClient:
         else:
             url = f"{API_BASE}/v2/users/{target}/messages"
 
-        # 主动消息只需 content + msg_type；被动回复（带 msg_id）必须带 msg_seq。
-        payload: dict[str, Any] = {"content": message, "msg_type": 0}
+        # 调用方没明确指定时，按内容特征自动决定是否 markdown
+        if is_md is None:
+            is_md = _looks_like_markdown(message)
+
+        if is_md:
+            # 同时保留 content 字段：作为 markdown 渲染失败时的纯文本兜底
+            payload: dict[str, Any] = {
+          
+                "markdown": {"content": message},
+                "msg_type": 2,
+            }
+        else:
+            payload: dict[str, Any] = {"content": message, "msg_type": 0}
+
         if msg_id:
             payload["msg_id"] = msg_id
             payload["msg_seq"] = int(msg_seq or 1)
+
 
         for attempt in (1, 2):
             try:
