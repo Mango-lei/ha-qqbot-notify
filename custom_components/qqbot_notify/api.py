@@ -194,7 +194,7 @@ class QQBotClient:
             _LOGGER.debug("QQBot access_token 已更新，%s 秒后过期", expires_in)
             return token
 
-async def async_send_message(
+    async def async_send_message(
         self,
         target: str,
         message: str,
