@@ -194,7 +194,7 @@ class QQBotClient:
             _LOGGER.debug("QQBot access_token 已更新，%s 秒后过期", expires_in)
             return token
 
-    async def async_send_message(
+async def async_send_message(
         self,
         target: str,
         message: str,
@@ -219,11 +219,13 @@ class QQBotClient:
         # 调用方没明确指定时，按内容特征自动决定是否 markdown
         if is_md is None:
             is_md = _looks_like_markdown(message)
-
+        # 注意：QQ 接口规定 content 与 markdown 互斥，
+        # msg_type=2 时 content 必须为空，否则单聊接口报参数错误
         if is_md:
             # 同时保留 content 字段：作为 markdown 渲染失败时的纯文本兜底
             payload: dict[str, Any] = {
-          
+                #"content": message,
+                #影响私聊通道
                 "markdown": {"content": message},
                 "msg_type": 2,
             }
@@ -233,7 +235,6 @@ class QQBotClient:
         if msg_id:
             payload["msg_id"] = msg_id
             payload["msg_seq"] = int(msg_seq or 1)
-
 
         for attempt in (1, 2):
             try:
