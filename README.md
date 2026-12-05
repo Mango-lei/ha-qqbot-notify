@@ -17,9 +17,9 @@
 
 ---
 ##前置要求
--Home Assistant 2025.1.0 及以上（已在 2026.7 上实测推送成功）
--已在 QQ 开放平台创建机器人，拿到 AppID、AppSecret，并且机器人已上线
--已获得接收者的 user_openid（群聊为 group_openid）
+- Home Assistant 2025.1.0 及以上（已在 2026.7 上实测推送成功）
+- 已在 QQ 开放平台创建机器人，拿到 AppID、AppSecret，并且机器人已上线
+- 已获得接收者的 user_openid（群聊为 group_openid）
 
 ## 📦 安装
 
