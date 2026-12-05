@@ -2,7 +2,7 @@
 
 > 通过 **QQ 开放平台机器人 API**，把 Home Assistant 的告警与通知直接推送到 QQ **单聊**或**群聊**，支持 **Markdown 富文本**。
 >
-> 基于 [Mango-lei/ha-qqbot-notify](https://github.com/Mango-lei/ha-qqbot-notify) 二次开发：补齐了群聊发送、Markdown 自动识别、token 失效自动重试与错误码排查提示。
+> 支持群聊发送、Markdown 自动识别、token 失效自动重试与错误码排查提示。
 
 ---
 
@@ -236,7 +236,7 @@ notify 实体只推送到「默认接收者」。未填该字段时请改用 `qq
 
 ## 🙏 致谢
 
-- 原始项目：[Mango-lei/ha-qqbot-notify](https://github.com/Mango-lei/ha-qqbot-notify)
+
 - QQ 开放平台机器人 API 文档
 
 ## 📄 License
