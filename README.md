@@ -4,6 +4,9 @@ Home Assistant 自定义通知集成：把 HA 告警、自动化消息直接推�
 
 集成直接调用 QQ 机器人官方 API，内部处理 `access_token` 的获取、缓存与刷新，不依赖任何第三方 Webhook 服务。
 
+![项目图片](docs/Screenshot_1.jpg)
+![项目图片](docs/Screenshot_2.jpg)
+![项目图片](docs/Screenshot_3.jpg)
 ## 前置要求
 
 - Home Assistant 2025.1.0 及以上（已在 2026.7 上实测推送成功）
