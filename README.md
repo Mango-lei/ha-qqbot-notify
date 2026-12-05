@@ -1,144 +1,248 @@
-# QQBot Notify
+# Home Assistant QQ 机器人通知集成（ha-qqbot-notify）
 
-Home Assistant 自定义通知集成：把 HA 告警、自动化消息直接推送到 QQ（单聊）或 QQ 群。
+> 通过 **QQ 开放平台机器人 API**，把 Home Assistant 的告警与通知直接推送到 QQ **单聊**或**群聊**，支持 **Markdown 富文本**。
+>
+> 基于 [Mango-lei/ha-qqbot-notify](https://github.com/Mango-lei/ha-qqbot-notify) 二次开发：补齐了群聊发送、Markdown 自动识别、token 失效自动重试与错误码排查提示。
 
-集成直接调用 QQ 机器人官方 API，内部处理 `access_token` 的获取、缓存与刷新，不依赖任何第三方 Webhook 服务。
+---
 
-![项目图片](docs/Screenshot_1.jpg)
-![项目图片](docs/Screenshot_2.jpg)
-![项目图片](docs/Screenshot_3.jpg)
+## ✨ 特性
 
-## 前置要求
+- 📱 **单聊 + 群聊**：同一套代码同时支持 C2C（单聊）与群聊消息发送。
+- 📝 **Markdown 自动识别**：消息内容含 Markdown 特征时自动以富文本（`msg_type=2`）发送，无需手动声明；也支持显式指定。
+- 🔁 **access_token 自动管理**：缓存 token 并提前刷新；token 被判失效时自动丢弃缓存并重试一次。
+- 🛡️ **错误码友好提示**：把 QQ 开放平台的 `code` / `err_code` 翻译成中文排查建议，配置失败/发送失败一眼定位原因。
+- 🔔 **两种调用方式**：既可作为标准 `notify` 实体使用，也提供 `qqbot_notify.send` 动作做更精细控制（指定接收者、群/单聊、被动回复 `msg_id`）。
+- 🧩 **配置流程内联校验**：添加集成时即校验 AppID / AppSecret 能否换取 token，凭证错误当场报错。
 
-- Home Assistant 2025.1.0 及以上（已在 2026.7 上实测推送成功）
-- 已在 QQ 开放平台创建机器人，拿到 AppID、AppSecret，并且机器人已上线
-- 已获得接收者的 `user_openid`（群聊为 `group_openid`）
+---
 
-## 安装
+## 📦 安装
 
-### 通过 HACS
+### 方式一：手动安装
 
-1. HACS → **Integrations** → 右上角菜单 → **Custom repositories**。
-2. 仓库地址填 `https://github.com/Mango-lei/ha-qqbot-notify`，Category 选 **Integration**。
-3. 搜索 **QQBot Notify** 并安装，然后重启 Home Assistant。
+1. 下载本仓库。
+2. 把 `custom_components/qqbot_notify` 整个目录复制到 Home Assistant 配置目录下的 `custom_components/`：
 
-### 手动安装
+   ```text
+   config/
+   └── custom_components/
+       └── qqbot_notify/
+           ├── manifest.json
+           ├── __init__.py
+           ├── config_flow.py
+           ├── const.py
+           ├── api.py
+           ├── data.py
+           ├── notify.py
+           └── services.py
+   ```
 
-把 `custom_components/qqbot_notify` 复制到 HA 配置目录的 `custom_components/` 下，重启 Home Assistant。
+3. **重启 Home Assistant**。
 
-## 配置
+### 方式二：HACS（若已配置自定义仓库）
 
-1. **设置 → 设备与服务 → 添加集成**，搜索 **QQBot Notify**。
-2. 填写：
+在 HACS → 集成 → 添加自定义仓库，填入本仓库地址，搜索并安装 `QQ Bot Notify`，然后重启。
 
-| 字段 | 说明 |
+---
+
+## 🔑 前置准备：在 QQ 开放平台创建机器人
+
+1. 前往 [QQ 开放平台 - 机器人](https://bot.q.qq.com/) 创建 **群机器人 / 消息能力机器人**。
+2. 记录 **AppID** 与 **AppSecret（App 密钥 / clientSecret）**。
+3. 在机器人的 **「消息能力 / 接口权限」** 中按需开通：
+   - **单聊（C2C）消息**：被动回复 + 主动消息（按需，主动消息需要单聊主动消息权限）。
+   - **群聊消息**：被动回复 + 主动消息。
+   - **Markdown 消息能力**：当前对单聊、群聊场景的自定义 Markdown 已开放，频道场景才需内邀。
+4. 机器人需处于 **已上线** 状态，否则发消息会返回 `11244`。
+
+---
+
+## ⚙️ 配置集成
+
+进入 **设置 → 设备与服务 → 添加集成**，搜索 **QQ Bot Notify**，填写：
+
+| 配置项 | 说明 |
 | --- | --- |
-| AppID | QQ 开放平台机器人的 AppID（纯数字） |
-| AppSecret | QQ 开放平台机器人的 AppSecret |
-| 默认接收者 OpenID | 可选；填写后可直接用 `notify.send_message` 推送 |
+| **AppID** | 机器人的 AppID |
+| **AppSecret** | 机器人的 App 密钥（clientSecret） |
+| **默认接收者 (Default Target)** | 默认推送目标的 `openid`（单聊 `user_openid` 或群聊 `group_openid`）。**留空则只能通过 `qqbot_notify.send` 动作发送。** |
 
-3. 保存后会出现一个通知实体，实体 ID 形如 `notify.qqbot_<appid>`（例如 `notify.qqbot_102912345`）。
+> 配置流程会立即用 AppID / AppSecret 换取一次 `access_token`，凭证错误会在界面上直接提示。
 
-### 修改默认接收者
+### 如何获取 openid / group_openid
 
-**设置 → 设备与服务 → QQBot Notify → 配置**，修改「默认接收者 OpenID」即可（留空表示删除该默认值），保存后条目会自动重载。不需要删除集成重新添加。
+`openid` 是「用户/群相对该机器人」的唯一标识，无法凭 QQ 号直接拼出。常见做法：
 
-即使不设置默认接收者，也可以用 `qqbot_notify.send` 动作显式传 `target` 发送。
+- 先给机器人 **发一条消息**（单聊）或在群里 **@ 机器人**，在 HA 的调试日志里抓取本次会话的 `openid` 或 `group_openid`；
+- 或在机器人后台的事件回调 / 调试日志中查看。
 
-## 获取用户 OpenID
+抓取后填入「默认接收者」，或在动作里通过 `target` 临时指定。
 
-QQ 官方接口用 **OpenID** 标识用户，不是 QQ 号，且同一用户在不同 AppID 下 OpenID 不同。
+---
 
-1. 让机器人上线并开启消息事件接收。
-2. 用目标 QQ 号给机器人发一条任意消息。
-3. 在收到的事件里找到 `author.user_openid`，填进集成的默认接收者，或在自动化里用 `target` 传入。
+## 🚀 使用
 
-```json
-{
-  "author": {
-    "user_openid": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-  },
-  "content": "test"
-}
-```
+### 1. 作为通知实体（notify.send_message）
 
-## 使用示例
-
-### 1. 发送给默认接收者（标准通知实体）
+集成会创建一个 `notify.<集成标题>` 实体，把消息推送到 **默认接收者**：
 
 ```yaml
-action:
-  - action: notify.send_message
-    target:
-      entity_id: notify.qqbot_102912345
-    data:
-      title: "HA 通知"
-      message: "这是一条测试消息。"
+service: notify.send_message
+data:
+  entity_id: notify.my_qq_bot
+  title: "🔋 门锁电量提醒"      # 标题可选，会拼到正文第一行
+  message: >-
+    门锁干电池剩余电量：🟠 **8%**
+
+    ⚠️ 电量偏低，请及时充电！
 ```
 
-`title` 会作为消息的第一行发送（QQ 文本消息没有独立的标题字段）。
+### 2. 动作方式（qqbot_notify.send）
 
-### 2. 指定接收者 / 群聊（扩展动作）
+需要指定接收者、群/单聊、或做被动回复时使用动作：
 
 ```yaml
-action:
-  - action: qqbot_notify.send
-    data:
-      message: "检测到水浸，请立刻检查。"
-      title: "水浸告警"
-      target: "用户的 user_openid"
-      # is_group: true        # target 为 group_openid 时打开
-      # msg_id: "..."         # 被动回复时填入事件里的 msg_id
-      # msg_seq: 1            # 同一个 msg_id 的第几条回复
-      # entry_id: "..."       # 配置了多个机器人时指定用哪个
+service: qqbot_notify.send
+data:
+  target: "YOUR_openid_OR_group_openid"   # 接收者 openid
+  message: "**告警**\n> 客厅烟雾传感器触发"
+  is_group: false                          # true = 群聊，false = 单聊
+  # ---- 以下用于「被动回复」，可选 ----
+  msg_id: "RECENT_EVENT_MSG_ID"            # 最近一次收到消息的 msg_id
+  msg_seq: 1                               # 同一 msg_id 多轮回复时递增
 ```
 
-### 3. 水浸告警自动化
+| 参数 | 必填 | 说明 |
+| --- | --- | --- |
+| `target` | 是 | 接收者 `user_openid` 或 `group_openid` |
+| `message` | 是 | 消息正文 |
+| `is_group` | 否（默认 `false`） | 是否发到群聊 |
+| `msg_id` | 否 | 传入则按「被动回复」发送；不传为「主动消息」 |
+| `msg_seq` | 否（默认 `1`） | 被动回复的消息序号，同一 `msg_id` 多轮回复时递增 |
 
-```yaml
-automation:
-  - alias: "水浸告警推送到 QQ"
-    triggers:
-      - trigger: state
-        entity_id: binary_sensor.water_leak
-        to: "on"
-    actions:
-      - action: notify.send_message
-        target:
-          entity_id: notify.qqbot_102912345
-        data:
-          title: "水浸告警"
-          message: "检测到水浸，请立刻检查。"
+> **主动 vs 被动**：`msg_id` 有效期有限（被动回复窗口内有效），超时返回 `40034005`。定时/自动化推送一般用主动消息（不传 `msg_id`）。
+
+---
+
+## 📝 Markdown 支持范围
+
+集成在消息内容含以下任一特征时自动按 Markdown（`msg_type=2`）发送：
+
+```python
+_MD_HINTS = ("**", "###", "# ", "> ", "\n- ")
 ```
 
-## 从 1.0.x 迁移
+QQ 机器人 Markdown 是一个 **受限子集**：
 
-- `notify.qqbot_notify` 这个老服务名**不再存在**（它是旧版 YAML 平台的产物）。请把自动化改成：
-  - 默认接收者：`notify.send_message` + `entity_id: notify.qqbot_<appid>`；
-  - 需要 `target` / 群聊：`qqbot_notify.send`。
-- `notify.send_message` 只接受 `message` 和 `title`，`target` / `is_group` 这类额外字段会被 HA 的 schema 拒绝，请改用 `qqbot_notify.send`。
-- 升级后请重新加载集成（或重启 HA），并在“设置 → 设备与服务”确认没有报错。
+| 语法 | 写法 | 支持 |
+| --- | --- | --- |
+| 加粗 | `**文本**` | ✅ |
+| 斜体 | `*文本*` | ✅ |
+| 标题 | `# ~ ######` | ✅ |
+| 引用 | `> 文本` | ✅ |
+| 无序列表 | `- 文本` | ✅ |
+| 分割线 | `---` | ✅ |
+| 链接 | `[文本](url)` | ✅ |
+| 图片 | `![alt](url)` | ✅ |
+| 行内代码 | `` `代码` `` | ✅ |
+| 字体颜色 | `<font color="...">` | ❌ 不识别，会原样显示 |
+| 字号 | `<font size="...">` | ❌ 不识别，会原样显示 |
 
-## 故障排查
+> ⚠️ **关键约束**：QQ 接口规定 `content` 与 `markdown` **互斥**——`msg_type=2` 时 `content` 必须为空，否则单聊接口报参数错误。本集成已按规范分别构造 payload。
 
-| 现象 | 原因 / 处理 |
+### 用 emoji 替代颜色分级
+
+既然 `<font>` 不生效，用圆点 emoji 表达严重程度最稳定：
+
+```jinja2
+{% set bat = states('sensor.door_lock_battery') | float(default=0) %}
+{% set icon = '🔴' if bat <= 10 else ('🟠' if bat <= 30 else '🟢') %}
+{{ '**🔋 门锁电量提醒**\n\n> 门锁干电池剩余电量：' ~ icon ~ ' **' ~ bat | round(0) ~ '%**\n\n⚠️ 电量偏低，请及时充电！' }}
+```
+
+净水器 TDS 提醒同理：
+
+```jinja2
+{% set tds = states('sensor.water_purifier_tds') | float(default=0) %}
+{% set icon = '🔴' if tds > 50 else '🟠' %}
+{{ '**🚰 净水器出水 TDS 偏高提醒**\n\n> 当前出水 TDS：' ~ icon ~ ' **' ~ tds | round(0) ~ '**，请注意更换滤芯！' }}
+```
+
+---
+
+## ⏱️ 平台限制（发送失败先对照这里）
+
+| 项目 | 说明 |
 | --- | --- |
-| 日志出现 `has no attribute 'async_setup_entry'` | 还在用 1.0.x 的旧平台接口，升级到 1.1.0 及以上 |
-| 自动化报“找不到操作 notify.qqbot_notify” | 老服务名已移除，改用 `notify.send_message` 或 `qqbot_notify.send` |
-| 发送报 `Token错误` / `code 11242`（HTTP 401） | 1.1.0 的鉴权头是旧的 `Bot` 前缀，升级到 1.1.1 及以上（`QQBot` 前缀） |
-| 添加集成时提示“AppID 或 AppSecret 不正确” | 1.2.0 起的凭证校验失败，请与开放平台管理端核对（错误码 100007/100016） |
-| 发送报 `code 40054` / `code 22009` | QQ 侧限制：主动消息需要用户先与机器人交互、有主动消息额度，或机器人未上线 |
-| 发送报 `40034105` / `40034100` | 用户关闭了“允许主动发送”，或触发了主动消息频控 |
-| 报“没有设置默认接收者” | 请在集成「配置」里补上默认接收者，或用 `qqbot_notify.send` 显式传 `target` |
-| 收不到消息但没有报错 | 打开集成调试日志（`logger: logs: custom_components.qqbot_notify: debug`）查看请求/响应 |
+| **主动消息频控** | 单聊主动消息受 Bot 维度与「单关系」维度双重频控，触发返回 `40034100`。多条自动化同时触发易撞限，需降频或合并。 |
+| **msg_id 有效期** | 被动回复窗口内有效，超时返回 `40034005`。 |
+| **主动消息授权** | 用户可在客户端关闭「允许机器人主动发送」，此时返回 `40034105`。 |
+| **好友/会话关系** | 无好友关系返回 `40054004`，用户拒收返回 `40054013`，openid 无效/未建立会话返回 `22009`。 |
 
-## 注意事项
+---
 
-- QQ 对个人号单聊主动消息限制较严，建议只用于关键告警。
-- AppID、AppSecret 属于敏感凭证，日志中不会打印明文（仅 debug 级别记录响应摘要）。
-- 本集成只负责推送，不处理 QQ 消息接收与事件订阅；`msg_id` 需要你自己从 QQ 事件里取得。
-- `access_token` 默认有效期 7200 秒，集成会在到期前 5 分钟自动刷新。
+## 🩺 错误码排查
 
-## 许可证
+发送失败时日志会附带中文建议，对照表：
 
-本项目采用 MIT 许可证，详见 [LICENSE](LICENSE)。
+| 错误码 | 含义 / 建议 |
+| --- | --- |
+| `11242` | 鉴权头必须是 `QQBot <access_token>`，并确认 AppID/AppSecret 与机器人一致 |
+| `11244` | 机器人未上线，或没有该接口的权限 |
+| `11253` | token 已失效，等待自动刷新后重试 |
+| `22009` | openid 无效，或该用户尚未与机器人建立会话 |
+| `40054` | openid 或请求参数不正确 |
+| `304103` / `40034005` | 回复的 `msg_id` 已过期 |
+| `40034100` | 触发主动消息频控，请降低发送频率 |
+| `40034105` | 无主动消息权限，用户可能关闭了「允许主动发送」 |
+| `40054004` | 无好友关系，需要先添加机器人或先发一条消息 |
+| `40054013` | 用户已拒收机器人消息 |
+| `100007` | AppID 无效，或机器人状态异常（被封禁 / 已删除） |
+| `100016` | AppID 或 AppSecret 不正确 |
+
+### 开启调试日志
+
+在 `configuration.yaml` 中临时加入，可看到实际请求 URL、payload 与响应体：
+
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.qqbot_notify.api: debug
+```
+
+关注两行：
+- `QQBot send: url=... payload=...` —— 确认 URL 是 `/v2/users/...` 还是 `/v2/groups/...`、`msg_type` 是否为 `2`；
+- `QQBot send resp: status=... body=...` —— 查看返回的 `code`。
+
+---
+
+## ❓ 常见问题（FAQ）
+
+**Q：群聊能渲染 Markdown，私聊报错 / 不渲染？**
+先确认是否走了主动消息（不传 `msg_id`），以及单聊主动消息能力是否开通。若群好私坏且 payload 一致，多为单聊侧主动消息 / Markdown 能力未授权，去机器人后台对应条目开通。
+
+**Q：`<font color>` 颜色怎么不生效？**
+QQ Markdown 不支持 HTML 标签，`<font>` 会被原样显示。改用 emoji（🔴 🟠 🟢）做分级。
+
+**Q：模板里 `{% set %}` 变量渲染成空？**
+确保变量定义与输出在同一段 Jinja2 模板里；Jinja 对未定义变量静默渲染为空串。
+
+**Q：notify 实体发不出去？**
+notify 实体只推送到「默认接收者」。未填该字段时请改用 `qqbot_notify.send` 动作并用 `target` 指定。
+
+---
+
+## 🙏 致谢
+
+- 原始项目：[Mango-lei/ha-qqbot-notify](https://github.com/Mango-lei/ha-qqbot-notify)
+- QQ 开放平台机器人 API 文档
+
+## 📄 License
+
+遵循上游项目许可证。使用前请确认你的 AppID/AppSecret 使用符合 QQ 开放平台服务条款。
+
+---
+
+内容由 AI 生成
