@@ -42,7 +42,7 @@
 
 ### 方式二：HACS（若已配置自定义仓库）
 
-在 HACS → 集成 → 添加自定义仓库，填入本仓库地址，搜索并安装 `QQ Bot Notify`，然后重启。
+在 HACS → 集成 → 添加自定义仓库，填入本仓库地址【https://github.com/Mango-lei/ha-qqbot-notify】，搜索并安装 `QQ Bot Notify`，然后重启。
 
 ---
 
