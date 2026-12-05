@@ -44,19 +44,15 @@ class QQBotNotifyEntity(NotifyEntity):
         self._attr_name = config_entry.title
         self._attr_unique_id = f"{config_entry.entry_id}_notify"
 
-async def async_send_message(self, message: str, title: str | None = None) -> None:
-    """供 notify.send_message 动作调用。"""
-    data = self._config_entry.runtime_data
-    if not data.default_target:
-        raise ServiceValidationError(
-            "该 QQBot 条目没有设置默认接收者（Default Target）；"
-            "请重新添加集成并填写，或改用 qqbot_notify.send 动作并通过 target 指定接收者"
-        )
+    async def async_send_message(self, message: str, title: str | None = None) -> None:
+        """供 notify.send_message 动作调用。"""
+        data = self._config_entry.runtime_data
+        if not data.default_target:
+            raise ServiceValidationError(
+                "该 QQBot 条目没有设置默认接收者（Default Target）；"
+                "请重新添加集成并填写，或改用 qqbot_notify.send 动作并通过 target 指定接收者"
+            )
 
-    content = f"{title}\n{message}" if title else message
-    
-    # 【自动判断】：如果消息里包含 Markdown 特征符号（加粗 **、标题 #、引用 >）
-    is_md = True if ("**" in content or "###" in content or "> " in content) else False
-
-    # 【传参】：把 is_md 传递给底层的 api
-    await data.client.async_send_message(data.default_target, content, is_md=is_md)
+        content = f"{title}\n{message}" if title else message
+        # 是否按 markdown 发送统一交给 api 层按内容判断，避免两处规则漂移
+        await data.client.async_send_message(data.default_target, content)

@@ -222,10 +222,7 @@ class QQBotClient:
         # 注意：QQ 接口规定 content 与 markdown 互斥，
         # msg_type=2 时 content 必须为空，否则单聊接口报参数错误
         if is_md:
-            # 同时保留 content 字段：作为 markdown 渲染失败时的纯文本兜底
             payload: dict[str, Any] = {
-                #"content": message,
-                #影响私聊通道
                 "markdown": {"content": message},
                 "msg_type": 2,
             }
