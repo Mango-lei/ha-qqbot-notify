@@ -7,6 +7,7 @@ Home Assistant 自定义通知集成：把 HA 告警、自动化消息直接推�
 ![项目图片](docs/Screenshot_1.jpg)
 ![项目图片](docs/Screenshot_2.jpg)
 ![项目图片](docs/Screenshot_3.jpg)
+
 ## 前置要求
 
 - Home Assistant 2025.1.0 及以上（已在 2026.7 上实测推送成功）
